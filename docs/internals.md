@@ -133,10 +133,16 @@ way to wire such an orchestrator in.
 
 `#/flows` replays the same log as a timeline: subagent spans stack above the
 orchestrator lane (parallel agents get parallel lanes, packed greedily by
-`lib/flows.js`), tool ticks and prompt diamonds ride lane 0, idle gaps over two
+`lib/flows.js`), tool ticks and prompt diamonds ride lane 0 (a tick is a bar as
+long as its call ran, coloured by kind of work - read, edit, shell, web, mcp -
+and the legend chips count each kind and filter to it), a log under the
+timeline lists every prompt, tool call and subagent in order with its target and
+duration (a mark and its row select together, and the log follows the
+scrubber), idle gaps over two
 minutes collapse to a fixed-width break, and a scrubber replays the run
 (`setInterval`-driven — rAF pauses in hidden panes). Live sessions redraw as
-events arrive.
+events arrive. The picker lists sessions with subagents or errors first and
+opens on the newest of those.
 
 ## Live agent activity
 
