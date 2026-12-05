@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Frontmatter written by Obsidian's property editor is read correctly.
+  Block lists (`tags:` followed by `- item` lines) become lists; before,
+  they collapsed into one string, so those notes silently lost their
+  tags, application edges and `projects:` links. Single-quoted strings
+  lose their quotes, and folded or literal block scalars (`>`, `|`) read
+  as one line instead of keeping the indicator.
+
+### Changed
+
+- README and SECURITY.md say what the hook-event log stores: the first
+  200 characters of each prompt and tool command, in plain text under
+  `data/agent-events/`, for `eventRetentionDays`.
+
 ## [0.5.0] - 2026-10-12
 
 Orrerium is now an agent observatory first: the agent panels lead the nav, a

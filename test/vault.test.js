@@ -152,3 +152,36 @@ test('a custom folderTypes map replaces the default and frontmatter still wins',
   assert.equal(byId.get('rover').type, 'root'); // replacement: projects/ no longer mapped
   assert.equal(byId.get('special').type, 'machine'); // frontmatter beats the map
 });
+
+test('frontmatter: Obsidian block lists become arrays', () => {
+  const { fields } = parseFrontmatter(
+    '---\ntags:\n  - unity\n  - "python"\n  - \'git\'\nprojects:\n- "[[orbit-tracker]]"\naliases:\nname: x\n---\n',
+  );
+  assert.deepEqual(fields.tags, ['unity', 'python', 'git']);
+  assert.deepEqual(fields.projects, ['[[orbit-tracker]]']);
+  assert.equal(fields.aliases, '');
+  assert.equal(fields.name, 'x');
+});
+
+test('frontmatter: a dash line under a filled key is not a list item', () => {
+  const { fields } = parseFrontmatter('---\nname: x\n  - stray\ntags: [a]\n  - b\n---\n');
+  assert.equal(fields.name, 'x - stray');
+  assert.deepEqual(fields.tags, ['a']);
+});
+
+test('frontmatter: single-quoted strings, in values and flow lists', () => {
+  const { fields } = parseFrontmatter(
+    "---\ndescription: 'it''s # fine, really'\ntags: ['a, b', \"c\"]\n---\n",
+  );
+  assert.equal(fields.description, "it's # fine, really");
+  assert.deepEqual(fields.tags, ['a, b', 'c']);
+});
+
+test('frontmatter: folded and literal block scalars read as one line', () => {
+  const { fields } = parseFrontmatter(
+    '---\ndescription: >-\n  folded text\n  - not a list\nnote: |\n  line one\n  line two\nname: x\n---\n',
+  );
+  assert.equal(fields.description, 'folded text - not a list');
+  assert.equal(fields.note, 'line one line two');
+  assert.equal(fields.name, 'x');
+});

@@ -58,6 +58,12 @@ Already-running sessions pick the hooks up on their next restart. The hooks run
 [hooks/emit.js](hooks/emit.js), a relay that always exits 0 and swallows every
 failure, so your sessions never notice whether Orrerium is running.
 
+What gets recorded: each event's working directory, tool name, and the first 200
+characters of the prompt or the tool's command, path, pattern or URL — as plain
+text under `data/agent-events/`, kept for `eventRetentionDays`. Tool output is
+never stored, and nothing leaves the machine, but a secret typed inline on a
+command line will sit in that log ([SECURITY.md](SECURITY.md)).
+
 - `--tool gemini` wires Gemini CLI (prompts and tool activity); `--tool codex`
   wires Codex CLI, which only reports finished turns, so its cards are coarse.
 - `--dry-run` previews, `--uninstall` takes the hooks back out, `--print` emits
@@ -120,6 +126,8 @@ The graph gets richer with the conventions the bundled
 - **A root `README.md`** sits at the centre of the rings.
 - **Frontmatter** — `name`, a one-line `description`, `type`, `updated`; project
   pages add `status` and `dir` (the board, and how sessions find their project).
+  Lists may be inline (`tags: [a, b]`) or the block form Obsidian writes
+  (`tags:` then `- a` lines); nested maps are not read.
 - **`inbox.md`** feeds the Inbox panel, with `capture` and `triage` skills under
   `.claude/skills/`.
 

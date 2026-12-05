@@ -17,6 +17,14 @@ so expect a first response in about a week rather than within hours.
 - **Nothing leaves your machine.** Orrerium makes no outbound network calls: no LLM
   provider, no telemetry, no API keys. `config.json` and `data/` are gitignored. (Your
   browser still loads any remote image a note embeds, as Obsidian would.)
+- **The event log holds snippets of your prompts and commands, in plain text.** Once
+  the hooks are installed, each event is appended to `data/agent-events/YYYY-MM-DD.ndjson`
+  with the session's working directory, the tool name, and the first 200 characters of
+  the prompt and of the tool's `command`, `file_path`, `pattern`, `url` or `description`.
+  Tool output is never stored. A secret typed into a prompt or passed inline on a command
+  line (`export API_KEY=…`) therefore lands in that file and stays for
+  `eventRetentionDays` (90 by default). The files never leave the machine and anything
+  running as you can read them; delete `data/agent-events/` to clear the history.
 - **Do not expose it to the network.** `host` defaults to `127.0.0.1`. Changing it to
   `0.0.0.0` publishes an unauthenticated read of your entire vault — plus the hook
   ingest endpoint — to anyone who can reach the port. For remote access, use an SSH tunnel or an
