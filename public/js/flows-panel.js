@@ -29,6 +29,33 @@ function typeColor(type) {
   return `hsl(${h} 55% 62%)`;
 }
 
+// Tool calls colour by what kind of work they are, not by tool name: a
+// session uses dozens of tools but only a handful of kinds, and the kinds are
+// what make the orchestrator lane readable at a glance. First match wins; the
+// patterns are loose because other sources name their tools differently.
+const TOOL_KINDS = [
+  { key: 'mcp', color: 'var(--c-command)', test: /^mcp__/ },
+  { key: 'web', color: 'var(--c-live)', test: /^web/i },
+  { key: 'edit', color: 'var(--c-idea)', test: /^(edit|write|multiedit|notebookedit|replace|patch)/i },
+  { key: 'read', color: 'var(--c-machine)', test: /^(read|grep|glob|ls$|list|search|find)/i },
+  { key: 'shell', color: 'var(--c-routine)', test: /^(bash|powershell|shell|run_|exec)/i },
+  { key: 'other', color: 'var(--text-dim)', test: /^/ },
+];
+const ERROR_COLOR = 'var(--c-lesson)';
+
+function kindOf(tool) {
+  return TOOL_KINDS.find((k) => k.test.test(tool ?? ''));
+}
+
+// spans carry `start`, ticks and prompts `ts`
+const timeOf = (d) => d.start ?? d.ts;
+// identity that survives a live reload, where every datum is a new object
+const keyOf = (d) => `${timeOf(d)}:${d.tool ?? d.type ?? 'prompt'}`;
+
+function fmtTook(ms) {
+  return ms < 1000 ? '<1s' : fmtDur(ms);
+}
+
 // piecewise-linear time -> pixel mapping over the flow's active segments,
 // each break collapsed to BREAK_PX. Strictly monotonic, so a span straddling
 // a gap still draws with a sane (compressed) width across the break marker.
@@ -82,9 +109,13 @@ export function createFlowsPanel() {
   const playBtn = document.getElementById('flows-play');
   const scrubEl = document.getElementById('flows-scrub');
   const svgEl = document.getElementById('flows-svg');
-  const detail = document.getElementById('flows-detail');
+  const logEl = document.getElementById('flows-log');
+  const legend = document.getElementById('flows-legend');
 
   let sessions = [];
+  let entries = []; // the log's rows: prompts, ticks and spans in time order
+  let selectedKey = null;
+  let focusKind = null; // legend chip in focus: other tool calls dim
   let current = null; // sessionId
   let flow = null;
   let scale = null; // set by draw(), read by applyScrub()/load()
@@ -93,8 +124,19 @@ export function createFlowsPanel() {
   let liveTimer = null;
 
   select.addEventListener('change', () => load(select.value));
-  scrubEl.addEventListener('input', () => { stopPlay(); applyScrub(); });
+  scrubEl.addEventListener('input', () => { stopPlay(); applyScrub(true); });
   playBtn.addEventListener('click', () => (playTimer ? stopPlay() : startPlay()));
+  legend.addEventListener('click', (ev) => {
+    const chip = ev.target.closest('[data-kind]');
+    if (!chip) return;
+    focusKind = focusKind === chip.dataset.kind ? null : chip.dataset.kind;
+    drawLegend();
+    applyFocus();
+  });
+  logEl.addEventListener('click', (ev) => {
+    const row = ev.target.closest('.flow-log-row');
+    if (row) pick(entries[Number(row.dataset.i)], { scroll: false });
+  });
 
   function scrubT() {
     return Number(scrubEl.value) / Number(scrubEl.max);
@@ -108,7 +150,7 @@ export function createFlowsPanel() {
     const step = Number(scrubEl.max) / ((PLAY_SECONDS * 1000) / PLAY_TICK_MS);
     playTimer = setInterval(() => {
       scrubEl.value = Math.min(Number(scrubEl.max), Number(scrubEl.value) + step);
-      applyScrub();
+      applyScrub(true);
       if (scrubT() >= 1) stopPlay();
     }, PLAY_TICK_MS);
   }
@@ -128,20 +170,34 @@ export function createFlowsPanel() {
     head.innerHTML = `
       <h1>FLOWS</h1>
       <div class="board-sub">${sessions.length} session${sessions.length === 1 ? '' : 's'} in the last fortnight${json.demo ? ' · demo data' : ''}</div>
-      <div class="board-hint">Pick a session, scrub or replay it. Subagent spans stack above the orchestrator lane.</div>`;
-    select.innerHTML = sessions.map((s) => {
-      const when = new Date(s.start).toLocaleString();
-      return `<option value="${escapeHtml(s.sessionId)}">${escapeHtml(s.project ?? 'unknown')} · ${when} · ${s.agentCount} agent${s.agentCount === 1 ? '' : 's'}${s.tokens?.output ? ` · ${fmtTokens(s.tokens.output)} tokens out` : ''}</option>`;
-    }).join('');
+      <div class="board-hint">Pick a session. Subagent spans stack above the orchestrator lane; the log below lists every prompt, tool call and subagent in order.</div>`;
+    // runs with subagents or errors are the ones worth opening, so they lead
+    // the picker and one of them is the default; both groups stay newest-first
+    const notable = sessions.filter((s) => s.agentCount > 0 || s.errorCount > 0);
+    const routine = sessions.filter((s) => !notable.includes(s));
+    const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    const option = (s) => {
+      const parts = [escapeHtml(s.project ?? 'unknown'), new Date(s.start).toLocaleString()];
+      if (s.agentCount) parts.push(plural(s.agentCount, 'agent'));
+      parts.push(plural(s.toolCount, 'tool call'));
+      if (s.errorCount) parts.push(plural(s.errorCount, 'error'));
+      if (s.tokens?.output) parts.push(`${fmtTokens(s.tokens.output)} tokens out`);
+      return `<option value="${escapeHtml(s.sessionId)}">${parts.join(' · ')}</option>`;
+    };
+    const group = (label, list) => (list.length
+      ? `<optgroup label="${label} (${list.length})">${list.map(option).join('')}</optgroup>` : '');
+    select.innerHTML = group('Subagents or errors', notable) + group('Plain runs', routine);
     if (sessions.length === 0) {
       svgEl.replaceChildren();
-      detail.innerHTML = '<p class="agents-empty">Nothing to replay yet - flows draw from the same hook event log as the Agents board.</p>';
+      legend.replaceChildren();
+      entries = [];
+      logEl.innerHTML = '<p class="agents-empty">Nothing to replay yet - flows draw from the same hook event log as the Agents board.</p>';
       current = null;
       flow = null;
       return;
     }
     if (!current || !sessions.some((s) => s.sessionId === current)) {
-      current = sessions[0].sessionId;
+      current = (notable[0] ?? sessions[0]).sessionId;
     }
     select.value = current;
     await load(current);
@@ -168,7 +224,9 @@ export function createFlowsPanel() {
     flow = json.flow;
     if (!sameSession) {
       scrubEl.value = scrubEl.max; // land showing the whole run
-      detail.innerHTML = '';
+      logEl.replaceChildren();
+      selectedKey = null;
+      focusKind = null;
     }
     draw();
     if (sameSession && !wasAtEnd && tBefore != null && scale) {
@@ -182,6 +240,8 @@ export function createFlowsPanel() {
     const svg = d3.select(svgEl);
     svg.selectAll('*').remove();
     scale = null;
+    drawLegend();
+    drawLog();
     if (!flow || !flow.segments?.length) return;
 
     // clamp: a container narrower than the margins would invert the range
@@ -258,7 +318,7 @@ export function createFlowsPanel() {
       .attr('fill', (d) => typeColor(d.type))
       .attr('fill-opacity', 0.75)
       .attr('stroke', (d) => (d.live ? 'var(--accent)' : 'none'))
-      .on('click', (ev, d) => showDetail(d));
+      .on('click', (ev, d) => pick(d));
     // label sits inside the bar only when it fits; otherwise beside it in a
     // light fill - dark-on-dark text overflowing a sliver bar is unreadable
     spanSel.append('text')
@@ -285,21 +345,36 @@ export function createFlowsPanel() {
       .attr('class', 'flow-stop-unmatched')
       .attr('transform', (d) => `translate(${x(d.start)},${laneY(d.lane) + LANE_H / 2})`)
       .attr('d', 'M0,-7L7,0L0,7L-7,0Z')
-      .on('click', (ev, d) => showDetail(d));
+      .on('click', (ev, d) => pick(d));
     markSel.append('title')
       .text((d) => `subagent finished at ${fmtDur(d.start - flow.start)} (start unknown)`);
 
     // orchestrator tool ticks + prompt marks on lane 0
-    svg.selectAll('line.flow-tick').data(flow.ticks).join('line')
+    // A tick is a bar as long as the call ran (a sliver when it was instant or
+    // its PostToolUse never came), coloured by kind; errors stand taller in red.
+    // The transparent hit rect makes a 2px sliver clickable.
+    const tickW = (d) => Math.max(2, x(d.end ?? d.ts) - x(d.ts));
+    const tickSel = svg.selectAll('g.flow-tick').data(flow.ticks).join('g')
       .attr('class', (d) => `flow-tick flow-item${d.isError ? ' error' : ''}`)
-      .attr('x1', (d) => x(d.ts)).attr('x2', (d) => x(d.ts))
-      .attr('y1', laneY(0) + 8).attr('y2', laneY(0) + LANE_H - 8)
-      .append('title').text((d) => `${d.tool}${d.isError ? ' (error)' : ''} at ${fmtDur(d.ts - flow.start)}`);
+      .on('click', (ev, d) => pick(d));
+    tickSel.append('rect').attr('class', 'flow-tick-bar')
+      .attr('x', (d) => x(d.ts))
+      .attr('y', (d) => laneY(0) + (d.isError ? 4 : 8))
+      .attr('width', tickW)
+      .attr('height', (d) => LANE_H - (d.isError ? 8 : 16))
+      .attr('fill', (d) => (d.isError ? ERROR_COLOR : kindOf(d.tool).color));
+    tickSel.append('rect').attr('class', 'flow-tick-hit')
+      .attr('x', (d) => x(d.ts) - 3).attr('y', laneY(0))
+      .attr('width', (d) => tickW(d) + 6).attr('height', LANE_H);
+    tickSel.append('title')
+      .text((d) => `${d.tool}${d.isError ? ' (error)' : ''} at ${fmtDur(d.ts - flow.start)}${d.detail ? `\n${d.detail}` : ''}`);
     svg.selectAll('path.flow-prompt').data(flow.prompts).join('path')
       .attr('class', 'flow-prompt flow-item')
       .attr('transform', (d) => `translate(${x(d.ts)},${laneY(0) + LANE_H / 2})`)
       .attr('d', 'M0,-7L6,0L0,7L-6,0Z')
+      .on('click', (ev, d) => pick(d))
       .append('title').text((d) => d.text);
+    applyFocus();
 
     // scrub line, driven by applyScrub
     svg.append('line').attr('class', 'flow-scrubline').attr('id', 'flow-scrubline')
@@ -308,13 +383,21 @@ export function createFlowsPanel() {
     applyScrub();
   }
 
-  function applyScrub() {
+  function applyScrub(follow = false) {
     if (!flow || !scale) return;
     const t = scale.fracToTime(scrubT());
     d3.select(svgEl).select('#flow-scrubline').attr('x1', scale.x(t)).attr('x2', scale.x(t));
     // future items fade; spans re-clip so a mid-span scrub shows partial progress
     d3.select(svgEl).selectAll('.flow-item')
-      .classed('future', (d) => (d.start ?? d.ts) > t);
+      .classed('future', (d) => timeOf(d) > t);
+    // the log dims in step; scrubbing or replaying keeps its newest row in view
+    let last = null;
+    for (const row of logEl.querySelectorAll('.flow-log-row')) {
+      const future = timeOf(entries[Number(row.dataset.i)]) > t;
+      row.classList.toggle('future', future);
+      if (!future && !row.hidden) last = row;
+    }
+    if (follow && last) reveal(last);
     d3.select(svgEl).selectAll('g.flow-span rect')
       .attr('width', (d) => {
         const from = scale.x(d.start);
@@ -323,13 +406,116 @@ export function createFlowsPanel() {
       });
   }
 
-  function showDetail(d) {
-    const dur = d.startUnknown ? 'finished (start unknown)' : d.end ? fmtDur(d.end - d.start) : 'still running';
-    detail.innerHTML = `
-      <div class="agent-card">
-        <div class="agent-title"><span class="subagent-type">${escapeHtml(d.type)}</span><span class="agent-when">${dur}</span></div>
-        ${d.description ? `<div class="agent-activity">${escapeHtml(d.description)}</div>` : ''}
+  // per-kind counts for the open flow; errors are their own chip because an
+  // errored call is drawn red whatever its kind
+  function drawLegend() {
+    const ticks = flow?.ticks ?? [];
+    if (ticks.length === 0) {
+      legend.replaceChildren();
+      return;
+    }
+    const counts = new Map();
+    let errors = 0;
+    for (const t of ticks) {
+      const key = kindOf(t.tool).key;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      if (t.isError) errors += 1;
+    }
+    const chip = (key, color, n) => `
+      <button class="flow-chip${focusKind === key ? ' on' : ''}" data-kind="${key}" aria-pressed="${focusKind === key}">
+        <span class="flow-swatch" style="background:${color}"></span>${key}<span class="chip-count">${n}</span>
+      </button>`;
+    legend.innerHTML = TOOL_KINDS.filter((k) => counts.has(k.key))
+      .map((k) => chip(k.key, k.color, counts.get(k.key))).join('')
+      + (errors ? chip('error', ERROR_COLOR, errors) : '')
+      + `<span class="flow-legend-note"><span class="flow-prompt-mark">◆</span> prompt</span>`;
+  }
+
+  const dimmed = (d) => {
+    if (!focusKind || !d.tool) return false;
+    return focusKind === 'error' ? !d.isError : kindOf(d.tool).key !== focusKind;
+  };
+
+  // the legend filter dims the timeline but hides log rows: a filtered log
+  // should read as a short list, not a long one with holes
+  function applyFocus() {
+    d3.select(svgEl).selectAll('g.flow-tick').classed('muted', dimmed);
+    for (const row of logEl.querySelectorAll('.flow-log-row')) {
+      row.hidden = dimmed(entries[Number(row.dataset.i)]);
+    }
+  }
+
+  // The log: every prompt, tool call and subagent of the run, in order - the
+  // timeline's marks as readable rows. Rebuilt on each draw; a live redraw
+  // keeps the scroll position, or follows the newest row when at the bottom.
+  function drawLog() {
+    const had = logEl.querySelector('.flow-log-row') !== null;
+    const top = logEl.scrollTop;
+    const atBottom = had && top + logEl.clientHeight >= logEl.scrollHeight - 4;
+    entries = flow
+      ? [...flow.prompts, ...flow.ticks, ...flow.spans].sort((a, b) => timeOf(a) - timeOf(b))
+      : [];
+    logEl.innerHTML = entries.map(logRow).join('');
+    logEl.scrollTop = atBottom ? logEl.scrollHeight : had ? top : 0;
+    applySelection(false);
+  }
+
+  function logRow(d, i) {
+    let mark;
+    let name;
+    let body;
+    let took = '';
+    if (d.tool) {
+      const color = d.isError ? ERROR_COLOR : kindOf(d.tool).color;
+      mark = `<span class="flow-swatch" style="background:${color}"></span>`;
+      // mcp__server__tool: the tool is the readable part, the server fills
+      // the body when the call logged no target of its own
+      const [, server, mcpTool] = /^mcp__(.+?)__(.+)$/.exec(d.tool) ?? [];
+      name = `<span class="flow-log-name" style="color:${color}" title="${escapeHtml(d.tool)}">${escapeHtml(mcpTool ?? d.tool)}</span>`;
+      body = d.detail ?? server;
+      took = d.isError ? 'failed' : d.end != null ? fmtTook(d.end - d.ts) : '';
+    } else if (d.type) {
+      mark = `<span class="flow-swatch" style="background:${typeColor(d.type)}"></span>`;
+      name = `<span class="flow-log-name subagent-type">${escapeHtml(d.type)}</span>`;
+      body = d.description;
+      took = d.startUnknown ? 'finished' : d.end ? fmtDur(d.end - d.start) : 'running';
+    } else {
+      mark = '<span class="flow-prompt-mark">◆</span>';
+      name = '<span class="flow-log-name">Prompt</span>';
+      body = d.text;
+    }
+    return `
+      <div class="flow-log-row${d.isError ? ' error' : ''}" data-i="${i}">
+        <span class="flow-log-time">${fmtDur(timeOf(d) - flow.start)}</span>
+        ${mark}${name}
+        <span class="flow-log-body">${escapeHtml(body ?? '')}</span>
+        <span class="flow-log-took">${took}</span>
       </div>`;
+  }
+
+  // the timeline mark and its log row select together, whichever was clicked;
+  // a click on the timeline also brings the row into view
+  function pick(d, { scroll = true } = {}) {
+    selectedKey = keyOf(d);
+    applySelection(scroll);
+  }
+
+  function applySelection(scroll) {
+    d3.select(svgEl).selectAll('.flow-item').classed('selected', (d) => keyOf(d) === selectedKey);
+    for (const row of logEl.querySelectorAll('.flow-log-row')) {
+      const on = keyOf(entries[Number(row.dataset.i)]) === selectedKey;
+      row.classList.toggle('selected', on);
+      if (on && scroll) reveal(row);
+    }
+  }
+
+  // scroll the log, and only the log, until the row shows: scrollIntoView
+  // would drag the whole page along with it
+  function reveal(row) {
+    const box = logEl.getBoundingClientRect();
+    const r = row.getBoundingClientRect();
+    if (r.top < box.top) logEl.scrollTop -= box.top - r.top;
+    else if (r.bottom > box.bottom) logEl.scrollTop += r.bottom - box.bottom;
   }
 
   // live sessions: refresh the open flow when new hook events arrive

@@ -104,7 +104,9 @@ own agent nodes.
   and their status, tool and error counts, tokens used. Filter by Live / Idle /
   Ended, and by source once a second tool reports.
 - **Flows** — replays any session from the last fortnight as a timeline:
-  subagent lanes above the orchestrator, tool ticks, a scrubber.
+  subagent lanes above the orchestrator, tool calls coloured by kind of work
+  over a log of every prompt, call and subagent with its target and duration,
+  a scrubber.
 - **Stats** — the fortnight in tiles and per-day charts: sessions, tool calls,
   errors, subagent spawns, active time, tokens, top tools.
 - **Projects** — a board built from project-page frontmatter.

@@ -44,6 +44,32 @@ test('buildFlow: spans, parallel lanes, ticks, prompts', () => {
   assert.equal(flow.spans.some((s) => s.live), false);
 });
 
+test('buildFlow: ticks carry their target, duration and error', () => {
+  const flow = buildFlow([
+    { ts: 1000, event: 'PreToolUse', sessionId: SID, tool: 'Read', input: { file_path: 'a.md' } },
+    { ts: 1200, event: 'PostToolUse', sessionId: SID, tool: 'Read' },
+    // two Bash calls in flight: each Post closes the newest open one
+    { ts: 2000, event: 'PreToolUse', sessionId: SID, tool: 'Bash', input: { command: 'npm test' } },
+    { ts: 2100, event: 'PreToolUse', sessionId: SID, tool: 'Bash', input: { command: 'ls' } },
+    { ts: 2300, event: 'PostToolUse', sessionId: SID, tool: 'Bash' },
+    { ts: 9000, event: 'PostToolUse', sessionId: SID, tool: 'Bash', isError: true },
+    // never answered: stays open, no end
+    { ts: 9500, event: 'PreToolUse', sessionId: SID, tool: 'Grep', input: { pattern: 'x' } },
+    // a subagent handle returning is not a tool tick
+    { ts: 9600, event: 'PostToolUse', sessionId: SID, tool: 'Agent', isError: true },
+  ]);
+  assert.deepEqual(flow.ticks, [
+    { ts: 1000, tool: 'Read', detail: 'a.md', end: 1200 },
+    { ts: 2000, tool: 'Bash', detail: 'npm test', end: 9000, isError: true },
+    { ts: 2100, tool: 'Bash', detail: 'ls', end: 2300 },
+    { ts: 9500, tool: 'Grep', detail: 'x' },
+  ]);
+});
+
+test('summarize counts errors', () => {
+  assert.equal(summarize(EVENTS)[0].errorCount, 1);
+});
+
 test('buildFlow: unclosed span stays live', () => {
   const flow = buildFlow(EVENTS.slice(0, 5)); // cut before any close
   assert.equal(flow.spans.length, 2);
