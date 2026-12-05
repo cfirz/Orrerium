@@ -64,6 +64,14 @@ text under `data/agent-events/`, kept for `eventRetentionDays`. Tool output is
 never stored, and nothing leaves the machine, but a secret typed inline on a
 command line will sit in that log ([SECURITY.md](SECURITY.md)).
 
+**Tokens.** Claude Code's hooks report no token counts, but each names the
+session's transcript file, so Orrerium reads the usage figures out of it (and
+out of its subagents' transcripts) as events arrive: input, cache write, cache
+read and output. Only those four numbers are kept. Gemini CLI and Codex
+sessions show none. There is deliberately no cost figure: prices change, and
+Orrerium never goes online to fetch them. `"tokenTracking": false` leaves the
+transcripts unopened.
+
 - `--tool gemini` wires Gemini CLI (prompts and tool activity); `--tool codex`
   wires Codex CLI, which only reports finished turns, so its cards are coarse.
 - `--dry-run` previews, `--uninstall` takes the hooks back out, `--print` emits
@@ -78,6 +86,10 @@ command line will sit in that log ([SECURITY.md](SECURITY.md)).
     "cwd": "/repo", "tool": "compile", "input": { "command": "make" } }
   ```
 
+  Any event may also carry `"tokens": { "input": 0, "output": 0, "cacheRead": 0,
+  "cacheWrite": 0 }` — the tokens used **since the client's last report**, not a
+  running total.
+
 A session lights the project note whose `dir` frontmatter matches its working
 directory. To map your whole machine's agent setup onto the graph, set
 `claudeScan.roots` (below): every repo's `.claude/{skills,agents,commands}` and
@@ -89,12 +101,12 @@ own agent nodes.
 - **Brain** — the graph, with search, a note reader, Rings and Force layouts, and
   the live agent activity.
 - **Agents** — every session on the machine, live: current activity, subagents
-  and their status, tool and error counts. Filter by Live / Idle / Ended, and by
-  source once a second tool reports.
+  and their status, tool and error counts, tokens used. Filter by Live / Idle /
+  Ended, and by source once a second tool reports.
 - **Flows** — replays any session from the last fortnight as a timeline:
   subagent lanes above the orchestrator, tool ticks, a scrubber.
-- **Stats** — the fortnight in tiles and a per-day chart: sessions, tool calls,
-  errors, subagent spawns, active time, top tools.
+- **Stats** — the fortnight in tiles and per-day charts: sessions, tool calls,
+  errors, subagent spawns, active time, tokens, top tools.
 - **Projects** — a board built from project-page frontmatter.
 - **Inbox** — your vault's `inbox.md` capture buffer; the tab counts waiting
   captures and turns green when it is time to triage.
@@ -146,6 +158,7 @@ The graph gets richer with the conventions the bundled
 | `claudeScan.rescanMs` | `300000` | How often external repos are re-scanned |
 | `eventRetentionDays` | `90` | Hook-event day logs older than this are deleted; `0` keeps them forever |
 | `demo` | `true` | Replay the sample sessions on a first launch; `false` turns it off |
+| `tokenTracking` | `true` | Read token usage from Claude Code's session transcripts; `false` never opens them |
 
 ### Troubleshooting
 
@@ -168,7 +181,7 @@ Everything the UI shows is JSON an agent can read too:
 - `GET /api/agents` → `{ generatedAt, sessions }` — the live board snapshot
 - `POST /api/hook-event[?source=<slug>]` — hook payloads. No `source` means `claude-code`; `gemini-cli` and `codex` select their adapters; any other slug reads the generic shape above
 - `GET /api/flows` → `{ sessions }` · `GET /api/flows/:sessionId` → `{ sessionId, flow }`
-- `GET /api/stats` → `{ generatedAt, days, totals, topTools }`
+- `GET /api/stats` → `{ generatedAt, days, totals, topTools }` — each day and `totals` carry `tokens: { input, output, cacheRead, cacheWrite }`, as does every session in `/api/agents` and `/api/flows`
 - `GET /api/icons` · `POST /api/icons/assign` `{ agent, icon|null }` → `{ assignments }`
 - `GET /events` → SSE: `vault` (`{ files }`) on every vault change, `agents` (the snapshot) on every hook event, `icons` on every assignment
 

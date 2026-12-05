@@ -58,6 +58,27 @@ test('all-empty input returns the zeroed scaffold - the fresh-install contract',
   assert.ok(stats.days.every((d) => d.toolCalls === 0 && d.sessions === 0));
   assert.deepEqual(stats.totals, {
     sessions: 0, toolCalls: 0, errors: 0, subagentSpawns: 0, activeMs: 0,
+    tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   });
   assert.deepEqual(stats.topTools, []);
+});
+
+test('token deltas roll up on the day of the event that carried them', () => {
+  const day = (d, h) => Date.UTC(2026, 9, d, h);
+  const tok = (input, output) => ({ input, output, cacheRead: 1000, cacheWrite: 10 });
+  const stats = buildStats({
+    days: 3,
+    now: () => day(12, 12),
+    events: [
+      { ts: day(11, 23), event: 'UserPromptSubmit', sessionId: 's' },
+      { ts: day(11, 23) + 5, event: 'Stop', sessionId: 's', tokens: tok(5, 100) },
+      // the same session, past midnight: its tokens belong to the 12th
+      { ts: day(12, 1), event: 'PostToolUse', sessionId: 's', tokens: tok(7, 300) },
+      { ts: day(1, 1), event: 'Stop', sessionId: 'old', tokens: tok(9, 900) }, // outside the window
+    ],
+  });
+  const byDate = Object.fromEntries(stats.days.map((d) => [d.date, d.tokens]));
+  assert.deepEqual(byDate['2026-10-11'], { input: 5, output: 100, cacheRead: 1000, cacheWrite: 10 });
+  assert.deepEqual(byDate['2026-10-12'], { input: 7, output: 300, cacheRead: 1000, cacheWrite: 10 });
+  assert.deepEqual(stats.totals.tokens, { input: 12, output: 400, cacheRead: 2000, cacheWrite: 20 });
 });

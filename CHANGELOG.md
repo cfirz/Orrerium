@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Token tracking. Claude Code sessions show the tokens they used —
+  input, cache write, cache read and output — on their Agents card, in
+  the Flows picker and in a new Tokens section on Stats (tiles plus a
+  per-day chart). The counts come from Claude Code's own session
+  transcripts, including subagents', read incrementally as hook events
+  arrive; only the four numbers are kept. Generic-shape clients can send
+  a `tokens` delta on any event. No cost figure, on purpose: prices
+  change and Orrerium stays offline. `"tokenTracking": false` turns the
+  transcript reads off.
+
 ### Fixed
 
 - Frontmatter written by Obsidian's property editor is read correctly.

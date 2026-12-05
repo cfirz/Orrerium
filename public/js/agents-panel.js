@@ -2,6 +2,7 @@
 // Codex, or anything POSTing the generic shape), fed live by hook
 // events over the bus. Empty until at least one tool's hooks are installed.
 import { escapeHtml } from './md.js';
+import { fmtTokens, tokenTitle } from './fmt.js';
 
 // filter id -> [label, predicate over a snapshot session]
 const FILTERS = [
@@ -16,6 +17,16 @@ const SYSTEM_LABEL = {
   startup: 'claude-code app startup — empty session, no prompt ever ran',
   housekeeping: 'housekeeping — app closed an old session, nothing ran',
 };
+
+// "12.4k in · 3.1k out · 1.2M cached" - in is what the model read fresh
+// (input + cache writes), cached is what it re-read from the prompt cache.
+// Nothing at all for a session with no counts (Gemini, Codex, an old server).
+function tokenChip(t) {
+  if (!t || !(t.input || t.output || t.cacheRead || t.cacheWrite)) return '';
+  const parts = [`${fmtTokens(t.input + t.cacheWrite)} in`, `${fmtTokens(t.output)} out`];
+  if (t.cacheRead) parts.push(`${fmtTokens(t.cacheRead)} cached`);
+  return `<span class="agent-tokens" title="Tokens: ${tokenTitle(t)}">${parts.join(' · ')}</span>`;
+}
 
 export function createAgentsPanel({ getIcon } = {}) {
   const head = document.getElementById('agents-head');
@@ -113,6 +124,7 @@ export function createAgentsPanel({ getIcon } = {}) {
         <div class="agent-meta">
           ${s.kind === 'work' ? `<span>${s.toolCount} tool call${s.toolCount === 1 ? '' : 's'}</span>` : ''}
           ${s.errorCount ? `<span class="agent-errors">${s.errorCount} error${s.errorCount === 1 ? '' : 's'}</span>` : ''}
+          ${tokenChip(s.tokens)}
           ${s.cwd ? `<span class="agent-cwd">${escapeHtml(s.cwd)}</span>` : ''}
         </div>
         ${s.subagents.length ? `<div class="subagent-rows">${s.subagents.map((a) => `

@@ -13,3 +13,20 @@ export function fmtDur(ms) {
   const rm = m % 60;
   return rm === 0 ? `${h}h` : `${h}h ${rm}m`;
 }
+
+// Compact token counts: "0", "940", "12.3k", "4.1M". Exact figures go in a
+// title attribute next to wherever this is shown.
+export function fmtTokens(n) {
+  const v = Math.max(0, Math.round(n ?? 0));
+  if (v < 1000) return String(v);
+  const [div, unit] = v < 999_500 ? [1e3, 'k'] : v < 999_500_000 ? [1e6, 'M'] : [1e9, 'B'];
+  const x = v / div;
+  return `${x < 100 ? x.toFixed(1).replace(/\.0$/, '') : Math.round(x)}${unit}`;
+}
+
+// The four counters as one exact line, for tooltips. "fresh" input is what the
+// model read uncached (plain input plus what it wrote to the cache).
+export function tokenTitle(t) {
+  const n = (v) => (v ?? 0).toLocaleString('en-US');
+  return `input ${n(t?.input)} · cache write ${n(t?.cacheWrite)} · cache read ${n(t?.cacheRead)} · output ${n(t?.output)}`;
+}

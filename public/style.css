@@ -643,6 +643,7 @@ body {
 .agent-activity { margin-top: 6px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-meta { display: flex; gap: 14px; margin-top: 6px; color: var(--text-dim); font-size: 11px; }
 .agent-errors { color: var(--c-lesson); }
+.agent-tokens { flex: none; white-space: nowrap; }
 .agent-cwd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .subagent-rows {
   margin-top: 8px;

@@ -10,6 +10,7 @@ How the pieces fit, and why the agent read-out works the way it does. The
 - `lib/sse.js` — the SSE channel: named events (`broadcast(event, payload)`), one client set, keepalive pings. `public/js/bus.js` is its client twin: one shared `EventSource`, panels subscribe by event name.
 - `lib/store.js` — Orrerium-owned writable state under `data/` (gitignored): atomic JSON writes (tmp+rename) and NDJSON append logs. The vault stays read-only.
 - `lib/agents.js` — hook events in, board state out: one adapter per wire dialect, sanitizing, the session state machine, NDJSON persistence. See [The agent event pipeline](#the-agent-event-pipeline).
+- `lib/transcript.js` — token usage out of Claude Code's session transcripts, read incrementally by byte offset. See [Token usage](#token-usage).
 - `lib/event-log.js` — the read side of that log for Flows and Stats: the last 14 calendar days, each day file parsed once and memoized on `(mtime, size)`, plus retention (`eventRetentionDays`).
 - `lib/flows.js` / `lib/stats.js` — pure: events → a replayable timeline per session / per-day rollups.
 - `lib/demo.js` + `lib/demo-feeder.js` — the first-launch demo replay. See [Demo replay](#demo-replay).
@@ -61,6 +62,35 @@ later genuine stop look unattributable, leaving that subagent `working` — so
 every spawn also carries a lease (`inFlightSubagents`, 15 minutes), past which it
 stops counting as in flight. Erring long is deliberate for a live read-out; a
 proper fix needs an id on the event.
+
+### Token usage
+
+Hook payloads carry no token counts. Each Claude Code payload does name the
+session's transcript (`transcript_path`), a JSONL file in which every assistant
+line holds the API's `usage` block. On each `claude-code` event the tracker asks
+`lib/transcript.js` for what was appended since the last one, and the result is
+booked on that event as `tokens: { input, output, cacheRead, cacheWrite }` — a
+**delta**, so the board, Flows and Stats all just add them up and a day's total
+is the sum of that day's events.
+
+- One API message is written as several lines (one per content block), each
+  repeating the same usage, so a message is counted once by `message.id`; should
+  a later line report more, only the growth is added.
+- Subagents write their own transcripts in `<session>/subagents/agent-*.jsonl`
+  and their usage appears nowhere in the parent's file, so those are read too and
+  booked on the parent session.
+- The byte offsets reached are logged with the event (`tx`: `''` is the session's
+  file, other keys are subagent files). At startup the server replays them from
+  the recent log into the reader, so a restart resumes where it left off instead
+  of counting a transcript twice. A session whose last event is older than the
+  14-day log window would be re-read from the start if it ever resumed.
+- The path arrives in a POST body, so it is only opened when it is an absolute
+  `.jsonl` path inside `claudeScan.globalDir` or `CLAUDE_CONFIG_DIR`.
+- A turn's last message is counted on the next event of that session; one that
+  is killed before `Stop` or `SessionEnd` fires leaves its tail uncounted.
+- Other sources: the generic shape accepts a `tokens` delta on any event; Gemini
+  CLI and Codex report none. There is no cost: a price table would go stale, and
+  fetching one would break the no-outbound-calls rule.
 
 ### Session kinds
 
