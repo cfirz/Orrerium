@@ -9,6 +9,7 @@ import { watchVault } from './lib/watch.js';
 import { sseHandler, broadcast } from './lib/sse.js';
 import { scanClaudeAssets, mergeClaudeAssets } from './lib/claude-scan.js';
 import { createAgentTracker } from './lib/agents.js';
+import { createTranscriptReader } from './lib/transcript.js';
 import { summarize, groupSessions, buildFlow } from './lib/flows.js';
 import { buildStats, STATS_DAYS } from './lib/stats.js';
 import { readJson, writeJson } from './lib/store.js';
@@ -87,7 +88,14 @@ setInterval(() => {
 
 // --- agents live board: hook events in, snapshots out ---------------------
 
-const agentTracker = createAgentTracker({ dataDir: config.dataDir });
+// token counts come out of Claude Code's own transcripts, which live under its
+// config dir - the only place a hook payload's transcript_path may point
+const agentTracker = createAgentTracker({
+  dataDir: config.dataDir,
+  transcripts: config.tokenTracking
+    ? createTranscriptReader({ roots: [config.claudeScan.globalDir, process.env.CLAUDE_CONFIG_DIR] })
+    : null,
+});
 {
   const replayed = agentTracker.replayToday();
   if (replayed) console.log(`[agents] replayed ${replayed} events from today's log`);
@@ -109,6 +117,8 @@ function pruneEventLog() {
 }
 pruneEventLog();
 setInterval(pruneEventLog, 86_400_000).unref();
+// resume each transcript where the log says it was read up to
+agentTracker.restoreTranscripts(eventLog.recent());
 
 // --- demo replay: a first launch has something to observe -----------------
 // Only on the bundled starter vault before any hook event was ever logged. It

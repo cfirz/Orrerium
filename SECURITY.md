@@ -25,6 +25,12 @@ so expect a first response in about a week rather than within hours.
   line (`export API_KEY=…`) therefore lands in that file and stays for
   `eventRetentionDays` (90 by default). The files never leave the machine and anything
   running as you can read them; delete `data/agent-events/` to clear the history.
+- **It reads Claude Code's session transcripts, for token counts only.** Each hook
+  payload names the session's transcript under `~/.claude` (or `CLAUDE_CONFIG_DIR`);
+  the server opens that file and its `subagents/` siblings, takes the four usage
+  numbers from each assistant message, and keeps nothing else. A path outside those
+  directories, or one that is not a `.jsonl` file, is never opened, whatever a POST
+  claims. Set `"tokenTracking": false` to leave transcripts unread.
 - **Do not expose it to the network.** `host` defaults to `127.0.0.1`. Changing it to
   `0.0.0.0` publishes an unauthenticated read of your entire vault — plus the hook
   ingest endpoint — to anyone who can reach the port. For remote access, use an SSH tunnel or an

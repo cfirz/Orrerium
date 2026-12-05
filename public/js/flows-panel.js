@@ -7,7 +7,7 @@
 // replay and scrubbing skip idle stretches instantly.
 /* global d3 */
 import { escapeHtml } from './md.js';
-import { fmtDur } from './fmt.js';
+import { fmtDur, fmtTokens } from './fmt.js';
 
 const LANE_H = 34;
 const MARGIN = { top: 26, right: 24, bottom: 26, left: 110 };
@@ -131,7 +131,7 @@ export function createFlowsPanel() {
       <div class="board-hint">Pick a session, scrub or replay it. Subagent spans stack above the orchestrator lane.</div>`;
     select.innerHTML = sessions.map((s) => {
       const when = new Date(s.start).toLocaleString();
-      return `<option value="${escapeHtml(s.sessionId)}">${escapeHtml(s.project ?? 'unknown')} · ${when} · ${s.agentCount} agent${s.agentCount === 1 ? '' : 's'}</option>`;
+      return `<option value="${escapeHtml(s.sessionId)}">${escapeHtml(s.project ?? 'unknown')} · ${when} · ${s.agentCount} agent${s.agentCount === 1 ? '' : 's'}${s.tokens?.output ? ` · ${fmtTokens(s.tokens.output)} tokens out` : ''}</option>`;
     }).join('');
     if (sessions.length === 0) {
       svgEl.replaceChildren();
