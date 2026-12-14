@@ -191,3 +191,9 @@ test('buildFlow: unmatched SubagentStop becomes a start-unknown marker', () => {
     byLane.set(s.lane, s.end);
   }
 });
+
+test('summarize labels a session by the folder it moved to', () => {
+  const evt = (ts, cwd) => ({ ts, event: 'PreToolUse', sessionId: 'mover', tool: 'Bash', cwd });
+  const [row] = summarize([evt(1, 'C:/X/Old'), evt(2, 'C:/X/Old/sub'), evt(3, 'C:/X/New'), evt(4, 'C:/X/New')]);
+  assert.equal(row.project, 'New');
+});
