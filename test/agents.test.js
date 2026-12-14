@@ -359,3 +359,28 @@ test('applyEvent: a blocking Agent call closes on its own PostToolUse; a backgro
   assert.equal(s.subagents[2].status, 'working');
   assert.equal(s.subagents[2].background, true);
 });
+
+test('a session follows a move to an unrelated folder, not a cd inside its project', () => {
+  const sessions = new Map();
+  let ts = 0;
+  const at = (cwd) => applyEvent(sessions, { ts: ++ts, event: 'PostToolUse', sessionId: 'mover', cwd });
+
+  assert.equal(at('C:/code/DemoApp').project, 'DemoApp');
+  at('C:/code/DemoApp/client/src'); // cd into the project
+  at('C:/code/demoapp/client');
+  at('C:/code'); // and up to a parent
+  assert.equal(sessions.get('mover').project, 'DemoApp');
+  assert.equal(sessions.get('mover').cwd, 'C:/code/DemoApp');
+
+  at('C:/vault'); // one stray event elsewhere is not a move
+  at('C:/code/DemoApp');
+  at('C:/code/SideApp'); // nor is alternating with the old folder
+  at('C:/code/DemoApp');
+  assert.equal(sessions.get('mover').project, 'DemoApp');
+
+  at('C:/code/SideApp/docs');
+  const s = at('C:/code/SideApp'); // the second in a row moves it, to the outer folder
+  assert.equal(s.project, 'SideApp');
+  assert.equal(s.cwd, 'C:/code/SideApp');
+  assert.equal(s.cwdNext, null);
+});

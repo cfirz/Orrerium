@@ -146,6 +146,11 @@ opens on the newest of those.
 
 ## Live agent activity
 
+A session's `cwd` and `project` follow it (`followCwd` in `lib/agents.js`, shared
+with the Flows picker): a `cd` into a subfolder or up to a parent keeps the root,
+and two events in a row from an unrelated folder move it there — one alone is a
+stray (a one-off command, or a subagent still reporting the old folder).
+
 The agents snapshot is painted onto the graph itself, in both layouts. A live
 session resolves to its project node by matching `cwd` against node `dir`
 (walking up parent directories, and filtered to project/repo nodes — agent and
