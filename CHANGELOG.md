@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-14
+
 ### Added
 
 - Token tracking. Claude Code sessions show the tokens they used —
@@ -18,9 +20,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a `tokens` delta on any event. No cost figure, on purpose: prices
   change and Orrerium stays offline. `"tokenTracking": false` turns the
   transcript reads off.
+- Flows action log. Tool calls on the orchestrator lane are bars as long
+  as the call ran, coloured by kind of work (read, edit, shell, web,
+  mcp), with errors in red. A log under the timeline lists every prompt,
+  tool call and subagent in order with its target and duration; a mark
+  and its row select together, the legend chips filter by kind, and the
+  log follows the scrubber. The picker lists sessions with subagents or
+  errors first and opens on one.
 
 ### Fixed
 
+- A session's project follows it to a new folder. A session was pinned
+  to the first folder it reported, so one that started in one project
+  and moved to another stayed labelled with the first. The project now
+  moves after two events in a row from an unrelated folder; a `cd` into
+  a subfolder or up to a parent keeps it, and a single stray event is
+  ignored. The Flows picker uses the same rule.
 - Frontmatter written by Obsidian's property editor is read correctly.
   Block lists (`tags:` followed by `- item` lines) become lists; before,
   they collapsed into one string, so those notes silently lost their
@@ -253,7 +268,8 @@ first launch plays a demo of them, and everything that talked to an LLM is gone.
 - Zero-dependency Node server (`node server.js`), with `orrerium.bat` and
   `orrerium.sh` as double-click launchers.
 
-[Unreleased]: https://github.com/cfirz/Orrerium/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/cfirz/Orrerium/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/cfirz/Orrerium/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/cfirz/Orrerium/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/cfirz/Orrerium/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/cfirz/Orrerium/compare/v0.2.0...v0.3.0

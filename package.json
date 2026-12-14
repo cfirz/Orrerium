@@ -1,6 +1,6 @@
 {
   "name": "orrerium",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Watch your coding agents work across your knowledge graph: a live agent observatory over a markdown vault. Local-first, fully offline, zero dependencies.",
   "type": "module",
   "license": "MIT",
